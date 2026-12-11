@@ -266,6 +266,40 @@
       color: var(--muted);
       padding: 48px 16px;
     }
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 32px 0 14px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+    }
+    .section-header h2 {
+      margin: 0;
+      font-size: 1.15rem;
+    }
+    .quick-links {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: 6px 0;
+    }
+    .quick-link-btn {
+      display: block;
+      text-decoration: none;
+      background: var(--bg);
+      color: #60a5fa;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 11px;
+      font-size: 0.86rem;
+      font-weight: 500;
+    }
+    .quick-link-btn:hover {
+      background: var(--surface-2);
+      border-color: var(--primary);
+    }
   </style>
 </head>
 <body>
@@ -292,6 +326,15 @@
     <div id="grid" class="grid"></div>
     <div id="empty" class="empty" style="display:none;">
       No monitors loaded yet. Click <strong>Settings</strong> to connect your GitHub repo.
+    </div>
+
+    <div class="section-header">
+      <h2>Quick Checks (Manual Links)</h2>
+      <button class="primary" onclick="openBookmarkModal()">+ Add Group</button>
+    </div>
+    <div id="bookmarksGrid" class="grid"></div>
+    <div id="bookmarksEmpty" class="empty" style="display:none;padding:24px;">
+      No Quick Check groups yet. Click <strong>+ Add Group</strong> to save manual links.
     </div>
   </main>
 
@@ -349,6 +392,22 @@
     </div>
   </dialog>
 
+  <!-- Add / Edit Quick Check Group Dialog -->
+  <dialog id="bookmarkDialog">
+    <h2 id="bookmarkModalTitle">Add Quick Check Group</h2>
+    <input id="editBookmarkIndex" type="hidden" />
+    <div class="field"><label>Group Name (e.g. Swansea Arena)</label><input id="bmName" type="text" /></div>
+    <div class="field"><label>Notes (optional)</label><textarea id="bmNotes" rows="2"></textarea></div>
+    <div class="field">
+      <label>Links (one per line: <code>Label | https://...</code>)</label>
+      <textarea id="bmLinks" rows="6" placeholder="Ticketmaster UK | https://www.ticketmaster.co.uk/...&#10;Twickets | https://www.twickets.live/en/uk"></textarea>
+    </div>
+    <div class="dialog-actions">
+      <button onclick="document.getElementById('bookmarkDialog').close()">Cancel</button>
+      <button class="primary" onclick="saveBookmarkForm()">Save</button>
+    </div>
+  </dialog>
+
   <script>
     const STORE_KEY = "monitor_hub_web_cfg";
     let monitors = [];
@@ -356,6 +415,8 @@
     let lastRun = { run_at: "", results: {} };
     let historyData = {};
     let spondEvents = [];
+    let bookmarks = [];
+    let bookmarksSha = "";
 
     function getCfg() {
       const saved = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
@@ -446,7 +507,14 @@
           spondEvents = JSON.parse(decodeBase64Utf8(se.content));
         } catch { spondEvents = []; }
 
+        try {
+          const bm = await ghRequest("GET", `/repos/${cfg.owner}/${cfg.repo}/contents/bookmarks.json?ref=${cfg.branch}`);
+          bookmarksSha = bm.sha;
+          bookmarks = JSON.parse(decodeBase64Utf8(bm.content));
+        } catch { bookmarks = []; bookmarksSha = ""; }
+
         render();
+        renderBookmarks();
         setBanner(`${monitors.length} monitors  |  Last check: ${lastRun.run_at ? formatUkDate(lastRun.run_at) : "Not run yet"}`);
       } catch (err) {
         setBanner(`Sync failed: ${err.message}`);
@@ -709,6 +777,121 @@
 
     function escapeHtml(str) {
       return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function renderBookmarks() {
+      const grid = document.getElementById("bookmarksGrid");
+      const empty = document.getElementById("bookmarksEmpty");
+      grid.innerHTML = "";
+      empty.style.display = bookmarks.length ? "none" : "block";
+
+      bookmarks.forEach((g, idx) => {
+        const links = g.links || [];
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="card-head">
+            <h3 class="card-title"></h3>
+          </div>
+          <div class="meta"></div>
+          <div class="quick-links"></div>
+          <div class="card-actions">
+            ${links.length > 1 ? `<button class="btn-open-all">Open All (${links.length})</button>` : ""}
+            <button class="btn-bm-edit">Edit</button>
+            <button class="danger btn-bm-del">Delete</button>
+          </div>
+        `;
+        card.querySelector(".card-title").textContent = g.name || "Quick Check";
+        card.querySelector(".meta").textContent = g.notes || "";
+        const container = card.querySelector(".quick-links");
+        links.forEach((l) => {
+          const a = document.createElement("a");
+          a.className = "quick-link-btn";
+          a.href = l.url;
+          a.target = "_blank";
+          a.rel = "noopener";
+          a.textContent = l.label || l.url;
+          container.appendChild(a);
+        });
+        const openAllBtn = card.querySelector(".btn-open-all");
+        if (openAllBtn) {
+          openAllBtn.addEventListener("click", () => {
+            links.forEach((l) => window.open(l.url, "_blank"));
+          });
+        }
+        card.querySelector(".btn-bm-edit").addEventListener("click", () => openBookmarkModal(idx));
+        card.querySelector(".btn-bm-del").addEventListener("click", () => {
+          if (confirm(`Delete "${g.name}"?`)) {
+            bookmarks.splice(idx, 1);
+            saveBookmarks(`Delete Quick Check group: ${g.name}`);
+          }
+        });
+        grid.appendChild(card);
+      });
+    }
+
+    function openBookmarkModal(idx = null) {
+      const isEdit = idx !== null;
+      document.getElementById("bookmarkModalTitle").textContent = isEdit ? "Edit Quick Check Group" : "Add Quick Check Group";
+      document.getElementById("editBookmarkIndex").value = isEdit ? String(idx) : "";
+      const g = isEdit ? bookmarks[idx] : { name: "", notes: "", links: [] };
+      document.getElementById("bmName").value = g.name || "";
+      document.getElementById("bmNotes").value = g.notes || "";
+      document.getElementById("bmLinks").value = (g.links || []).map((l) => `${l.label} | ${l.url}`).join("\n");
+      document.getElementById("bookmarkDialog").showModal();
+    }
+
+    async function saveBookmarks(commitMessage) {
+      const cfg = getCfg();
+      setBanner("Saving Quick Checks to GitHub...");
+      try {
+        const content = JSON.stringify(bookmarks, null, 2) + "\n";
+        const resp = await ghRequest("PUT", `/repos/${cfg.owner}/${cfg.repo}/contents/bookmarks.json`, {
+          message: commitMessage,
+          content: encodeBase64Utf8(content),
+          branch: cfg.branch,
+          sha: bookmarksSha || undefined,
+        });
+        bookmarksSha = resp.content.sha;
+        renderBookmarks();
+        setBanner(`Saved Quick Checks (${bookmarks.length} groups)`);
+      } catch (err) {
+        alert("Save failed: " + err.message);
+        syncFromGitHub();
+      }
+    }
+
+    function saveBookmarkForm() {
+      const idxStr = document.getElementById("editBookmarkIndex").value;
+      const name = document.getElementById("bmName").value.trim();
+      if (!name) return alert("Group name is required.");
+      const notes = document.getElementById("bmNotes").value.trim();
+      const rawLines = document.getElementById("bmLinks").value.split(/\r?\n/);
+      const links = [];
+      for (const line of rawLines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        const pipe = trimmed.indexOf("|");
+        let label = pipe >= 0 ? trimmed.slice(0, pipe).trim() : trimmed;
+        let url = pipe >= 0 ? trimmed.slice(pipe + 1).trim() : trimmed;
+        if (!url) continue;
+        if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+        links.push({ label: label || url, url });
+      }
+      const updated = {
+        id: idxStr !== "" ? bookmarks[Number(idxStr)].id : name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "group-" + Date.now(),
+        name,
+        notes,
+        links,
+      };
+      document.getElementById("bookmarkDialog").close();
+      if (idxStr !== "") {
+        bookmarks[Number(idxStr)] = updated;
+        saveBookmarks(`Update Quick Check group: ${name}`);
+      } else {
+        bookmarks.push(updated);
+        saveBookmarks(`Add Quick Check group: ${name}`);
+      }
     }
 
     function openSettings() {
