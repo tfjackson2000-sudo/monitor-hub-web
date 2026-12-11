@@ -272,6 +272,11 @@
   <header>
     <h1>Monitor Hub</h1>
     <div class="toolbar-actions">
+      <select id="mainSortSelect" onchange="onMainSortChange()" style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:0.86rem;">
+        <option value="latest">Sort: Latest Activity</option>
+        <option value="custom">Sort: Custom (Drag)</option>
+        <option value="default">Sort: Default</option>
+      </select>
       <button onclick="syncFromGitHub()">Refresh</button>
       <button onclick="openSpondEvents()">Spond Events</button>
       <button onclick="triggerCheckNow()">Run Check Now</button>
@@ -337,14 +342,7 @@
 
   <!-- Spond Events Dialog -->
   <dialog id="spondDialog" style="width: min(740px, 95vw);">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap;">
-      <h2 id="spondTitle" style="margin:0;">Spond Upcoming Events</h2>
-      <select id="spondSortSelect" onchange="onSpondSortChange()" style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:0.85rem;">
-        <option value="latest">Sort: Latest Activity</option>
-        <option value="date">Sort: Upcoming Date</option>
-        <option value="custom">Sort: Custom (Drag to Reorder)</option>
-      </select>
-    </div>
+    <h2 id="spondTitle">Spond Upcoming Events</h2>
     <div id="spondList" class="history-list"></div>
     <div class="dialog-actions">
       <button class="primary" onclick="document.getElementById('spondDialog').close()">Close</button>
@@ -490,13 +488,51 @@
       }
     }
 
+    function getMainSortMode() {
+      return localStorage.getItem("monitor_hub_main_sort") || "latest";
+    }
+
+    function getMainCustomOrder() {
+      try { return JSON.parse(localStorage.getItem("monitor_hub_main_order") || "[]"); }
+      catch { return []; }
+    }
+
+    function onMainSortChange() {
+      localStorage.setItem("monitor_hub_main_sort", document.getElementById("mainSortSelect").value);
+      render();
+    }
+
+    function getSortedMonitorEntries() {
+      const entries = monitors.map((m, origIdx) => ({ m, origIdx }));
+      const mode = getMainSortMode();
+      if (mode === "latest") {
+        entries.sort((a, b) => {
+          const ca = ((lastRun.results || {})[a.m.id] || {}).last_changed || "";
+          const cb = ((lastRun.results || {})[b.m.id] || {}).last_changed || "";
+          return cb.localeCompare(ca);
+        });
+      } else if (mode === "custom") {
+        const order = getMainCustomOrder();
+        const rank = new Map(order.map((id, i) => [id, i]));
+        entries.sort((a, b) => {
+          const ia = rank.has(a.m.id) ? rank.get(a.m.id) : 99999;
+          const ib = rank.has(b.m.id) ? rank.get(b.m.id) : 99999;
+          return ia - ib;
+        });
+      }
+      return entries;
+    }
+
+    let dragMonitorId = null;
+
     function render() {
+      document.getElementById("mainSortSelect").value = getMainSortMode();
       const grid = document.getElementById("grid");
       const empty = document.getElementById("empty");
       grid.innerHTML = "";
       empty.style.display = monitors.length ? "none" : "block";
 
-      monitors.forEach((m, idx) => {
+      getSortedMonitorEntries().forEach(({ m, origIdx: idx }) => {
         const r = (lastRun.results || {})[m.id] || {};
         const hist = historyData[m.id] || [];
         let statusClass = "paused";
@@ -524,6 +560,22 @@
 
         const card = document.createElement("div");
         card.className = "card";
+        card.draggable = true;
+        card.addEventListener("dragstart", () => { dragMonitorId = m.id; card.style.opacity = "0.5"; });
+        card.addEventListener("dragend", () => { card.style.opacity = "1"; });
+        card.addEventListener("dragover", (e) => e.preventDefault());
+        card.addEventListener("drop", (e) => {
+          e.preventDefault();
+          if (!dragMonitorId || dragMonitorId === m.id) return;
+          const ids = getSortedMonitorEntries().map((x) => x.m.id);
+          const fromIdx = ids.indexOf(dragMonitorId);
+          const toIdx = ids.indexOf(m.id);
+          if (fromIdx === -1 || toIdx === -1) return;
+          ids.splice(toIdx, 0, ids.splice(fromIdx, 1)[0]);
+          localStorage.setItem("monitor_hub_main_order", JSON.stringify(ids));
+          localStorage.setItem("monitor_hub_main_sort", "custom");
+          render();
+        });
         card.innerHTML = `
           <div class="card-head">
             <h3 class="card-title"></h3>
@@ -589,123 +641,56 @@
       document.getElementById("historyDialog").showModal();
     }
 
-    function getSpondSortMode() {
-      return localStorage.getItem("monitor_hub_spond_sort") || "latest";
-    }
-
-    function getSpondCustomOrder() {
-      try { return JSON.parse(localStorage.getItem("monitor_hub_spond_order") || "[]"); }
-      catch { return []; }
-    }
-
-    function onSpondSortChange() {
-      const mode = document.getElementById("spondSortSelect").value;
-      localStorage.setItem("monitor_hub_spond_sort", mode);
-      renderSpondEventsList();
-    }
-
-    function getSortedSpondEvents() {
-      const list = [...spondEvents];
-      const mode = getSpondSortMode();
-      if (mode === "latest") {
-        list.sort((a, b) => {
-          const ua = a.last_updated || "";
-          const ub = b.last_updated || "";
-          if (ub !== ua) return ub.localeCompare(ua);
-          return (a.start || "").localeCompare(b.start || "");
-        });
-      } else if (mode === "custom") {
-        const order = getSpondCustomOrder();
-        const rank = new Map(order.map((id, i) => [id, i]));
-        list.sort((a, b) => {
-          const ia = rank.has(a.id) ? rank.get(a.id) : 99999;
-          const ib = rank.has(b.id) ? rank.get(b.id) : 99999;
-          if (ia !== ib) return ia - ib;
-          return (a.start || "").localeCompare(b.start || "");
-        });
-      } else {
-        list.sort((a, b) => (a.start || "").localeCompare(b.start || ""));
-      }
-      return list;
-    }
-
-    let dragEventId = null;
-
     function openSpondEvents() {
-      document.getElementById("spondSortSelect").value = getSpondSortMode();
-      renderSpondEventsList();
-      document.getElementById("spondDialog").showModal();
-    }
-
-    function renderSpondEventsList() {
-      const sorted = getSortedSpondEvents();
+      const sorted = [...spondEvents].sort((a, b) => (a.start || "").localeCompare(b.start || ""));
       document.getElementById("spondTitle").textContent = `Spond Upcoming Events (${sorted.length})`;
       const list = document.getElementById("spondList");
       list.innerHTML = "";
       if (!sorted.length) {
         list.innerHTML = `<div class="empty">No Spond event lists saved yet. Click <strong>Run Check Now</strong> and refresh after ~1 minute.</div>`;
-        return;
-      }
+      } else {
+        sorted.forEach((ev) => {
+          const acc = ev.accepted || [];
+          const dec = ev.declined || [];
+          const und = ev.unanswered || [];
+          const details = document.createElement("details");
+          details.className = "spond-card";
 
-      sorted.forEach((ev) => {
-        const acc = ev.accepted || [];
-        const dec = ev.declined || [];
-        const und = ev.unanswered || [];
-        const details = document.createElement("details");
-        details.className = "spond-card";
-        details.draggable = true;
-        details.dataset.id = ev.id || "";
+          const dateStr = (ev.start || "").replace("T", " ").replace("Z", " UTC");
+          const updStr = ev.last_updated ? `Last RSVP update: ${ev.last_updated.replace("T", " ").replace("Z", " UTC")}` : "";
+          const eventUrl = ev.id ? `https://spond.com/client/sponds/${ev.id}` : "https://spond.com/client/sponds";
+          const mkList = (arr) => arr.length ? arr.map((n) => `<li>${escapeHtml(n)}</li>`).join("") : `<li style="color:#64748b">None</li>`;
 
-        details.addEventListener("dragstart", () => { dragEventId = ev.id; details.style.opacity = "0.5"; });
-        details.addEventListener("dragend", () => { details.style.opacity = "1"; });
-        details.addEventListener("dragover", (e) => e.preventDefault());
-        details.addEventListener("drop", (e) => {
-          e.preventDefault();
-          if (!dragEventId || dragEventId === ev.id) return;
-          const ids = getSortedSpondEvents().map((x) => x.id);
-          const fromIdx = ids.indexOf(dragEventId);
-          const toIdx = ids.indexOf(ev.id);
-          if (fromIdx === -1 || toIdx === -1) return;
-          ids.splice(toIdx, 0, ids.splice(fromIdx, 1)[0]);
-          localStorage.setItem("monitor_hub_spond_order", JSON.stringify(ids));
-          localStorage.setItem("monitor_hub_spond_sort", "custom");
-          document.getElementById("spondSortSelect").value = "custom";
-          renderSpondEventsList();
-        });
-
-        const dateStr = (ev.start || "").replace("T", " ").replace("Z", " UTC");
-        const updStr = ev.last_updated ? `Last RSVP update: ${ev.last_updated.replace("T", " ").replace("Z", " UTC")}` : "";
-        const eventUrl = ev.id ? `https://spond.com/client/sponds/${ev.id}` : "https://spond.com/client/sponds";
-        const mkList = (arr) => arr.length ? arr.map((n) => `<li>${escapeHtml(n)}</li>`).join("") : `<li style="color:#64748b">None</li>`;
-
-        details.innerHTML = `
-          <summary>
-            <div class="spond-title">${escapeHtml(ev.heading || "Spond Event")}</div>
-            <div class="spond-date">${escapeHtml(dateStr)}</div>
-            ${updStr ? `<div class="spond-date" style="color:var(--changed)">${escapeHtml(updStr)}</div>` : ""}
-            <div class="pills">
-              <span class="pill acc">Accepted: ${acc.length}</span>
-              <span class="pill dec">Declined: ${dec.length}</span>
-              <span class="pill und">Undecided: ${und.length}</span>
+          details.innerHTML = `
+            <summary>
+              <div class="spond-title">${escapeHtml(ev.heading || "Spond Event")}</div>
+              <div class="spond-date">${escapeHtml(dateStr)}</div>
+              ${updStr ? `<div class="spond-date" style="color:var(--changed)">${escapeHtml(updStr)}</div>` : ""}
+              <div class="pills">
+                <span class="pill acc">Accepted: ${acc.length}</span>
+                <span class="pill dec">Declined: ${dec.length}</span>
+                <span class="pill und">Undecided: ${und.length}</span>
+              </div>
+            </summary>
+            <div class="rsvp-columns">
+              <div class="rsvp-col"><h4 style="color:var(--ok)">Accepted (${acc.length})</h4><ul>${mkList(acc)}</ul></div>
+              <div class="rsvp-col"><h4 style="color:var(--error)">Declined (${dec.length})</h4><ul>${mkList(dec)}</ul></div>
+              <div class="rsvp-col"><h4 style="color:var(--muted)">Undecided (${und.length})</h4><ul>${mkList(und)}</ul></div>
             </div>
-          </summary>
-          <div class="rsvp-columns">
-            <div class="rsvp-col"><h4 style="color:var(--ok)">Accepted (${acc.length})</h4><ul>${mkList(acc)}</ul></div>
-            <div class="rsvp-col"><h4 style="color:var(--error)">Declined (${dec.length})</h4><ul>${mkList(dec)}</ul></div>
-            <div class="rsvp-col"><h4 style="color:var(--muted)">Undecided (${und.length})</h4><ul>${mkList(und)}</ul></div>
-          </div>
-          <div style="margin-top:10px;display:flex;justify-content:flex-end;gap:8px;">
-            <button class="btn-open-spond">Open Event in Spond</button>
-            <button class="btn-copy-rsvp">Copy List</button>
-          </div>
-        `;
-        details.querySelector(".btn-open-spond").addEventListener("click", () => window.open(eventUrl, "_blank"));
-        details.querySelector(".btn-copy-rsvp").addEventListener("click", () => {
-          const text = `${ev.heading} (${dateStr})\n\nAccepted (${acc.length}):\n${acc.join(", ") || "None"}\n\nDeclined (${dec.length}):\n${dec.join(", ") || "None"}\n\nUndecided (${und.length}):\n${und.join(", ") || "None"}`;
-          navigator.clipboard.writeText(text).then(() => setBanner(`Copied RSVP list for ${ev.heading}`));
+            <div style="margin-top:10px;display:flex;justify-content:flex-end;gap:8px;">
+              <button class="btn-open-spond">Open Event in Spond</button>
+              <button class="btn-copy-rsvp">Copy List</button>
+            </div>
+          `;
+          details.querySelector(".btn-open-spond").addEventListener("click", () => window.open(eventUrl, "_blank"));
+          details.querySelector(".btn-copy-rsvp").addEventListener("click", () => {
+            const text = `${ev.heading} (${dateStr})\n\nAccepted (${acc.length}):\n${acc.join(", ") || "None"}\n\nDeclined (${dec.length}):\n${dec.join(", ") || "None"}\n\nUndecided (${und.length}):\n${und.join(", ") || "None"}`;
+            navigator.clipboard.writeText(text).then(() => setBanner(`Copied RSVP list for ${ev.heading}`));
+          });
+          list.appendChild(details);
         });
-        list.appendChild(details);
-      });
+      }
+      document.getElementById("spondDialog").showModal();
     }
 
     function escapeHtml(str) {
