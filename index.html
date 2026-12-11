@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitor Hub — Web Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #263449;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --ok: #4ade80;
+      --changed: #fb923c;
+      --error: #f87171;
+      --paused: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.2rem;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .toolbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    button {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    button:hover { background: #334155; }
+    button.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    button.primary:hover { background: var(--primary-hover); }
+    button.danger {
+      color: var(--error);
+      border-color: rgba(248, 113, 113, 0.35);
+    }
+    .banner {
+      background: #172554;
+      color: #93c5fd;
+      padding: 10px 24px;
+      font-size: 0.88rem;
+      border-bottom: 1px solid var(--border);
+    }
+    main {
+      max-width: 980px;
+      margin: 24px auto;
+      padding: 0 20px 60px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .card-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin: 0;
+    }
+    .card-url {
+      color: #60a5fa;
+      font-size: 0.82rem;
+      word-break: break-all;
+      text-decoration: none;
+    }
+    .card-url:hover { text-decoration: underline; }
+    .status {
+      font-size: 0.85rem;
+      white-space: pre-line;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.55);
+    }
+    .status.ok { color: var(--ok); }
+    .status.changed { color: var(--changed); }
+    .status.error { color: var(--error); }
+    .status.paused { color: var(--paused); }
+    .meta {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 8px;
+      justify-content: flex-end;
+    }
+    .toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    dialog {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      width: min(560px, 92vw);
+      max-height: 85vh;
+    }
+    dialog::backdrop { background: rgba(2, 6, 23, 0.75); }
+    dialog h2 { margin: 0 0 14px; font-size: 1.15rem; }
+    .field { margin-bottom: 12px; }
+    .field label {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .field input[type="text"],
+    .field input[type="password"],
+    .field textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 0.9rem;
+    }
+    .dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 60vh;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .history-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .history-time {
+      color: #60a5fa;
+      font-size: 0.8rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .history-body {
+      font-size: 0.88rem;
+      white-space: pre-line;
+    }
+    .spond-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .spond-card summary {
+      cursor: pointer;
+      list-style: none;
+    }
+    .spond-card summary::-webkit-details-marker { display: none; }
+    .spond-title {
+      font-weight: 700;
+      font-size: 0.96rem;
+    }
+    .spond-date {
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin-top: 2px;
+    }
+    .pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .pill {
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .pill.acc { background: rgba(74, 222, 128, 0.16); color: var(--ok); }
+    .pill.dec { background: rgba(248, 113, 113, 0.16); color: var(--error); }
+    .pill.und { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
+    .rsvp-columns {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+    .rsvp-col h4 {
+      margin: 0 0 6px;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .rsvp-col ul {
+      margin: 0;
+      padding-left: 16px;
+      font-size: 0.84rem;
+    }
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 48px 16px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Monitor Hub</h1>
+    <div class="toolbar-actions">
+      <button onclick="syncFromGitHub()">Refresh</button>
+      <button onclick="openSpondEvents()">Spond Events</button>
+      <button onclick="triggerCheckNow()">Run Check Now</button>
+      <button onclick="sendTestAlert()">Test Phone Alert</button>
+      <button onclick="openSettings()">Settings</button>
+      <button class="primary" onclick="openMonitorModal()">+ Add Monitor</button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner">Click Settings to enter your GitHub token, then Refresh.</div>
+
+  <main>
+    <div id="grid" class="grid"></div>
+    <div id="empty" class="empty" style="display:none;">
+      No monitors loaded yet. Click <strong>Settings</strong> to connect your GitHub repo.
+    </div>
+  </main>
+
+  <!-- Settings Dialog -->
+  <dialog id="settingsDialog">
+    <h2>GitHub &amp; Alert Settings</h2>
+    <div class="field"><label>GitHub Username / Owner</label><input id="setOwner" type="text" /></div>
+    <div class="field"><label>Repository Name</label><input id="setRepo" type="text" /></div>
+    <div class="field"><label>Branch</label><input id="setBranch" type="text" /></div>
+    <div class="field"><label>GitHub Personal Access Token</label><input id="setToken" type="password" placeholder="github_pat_..." /></div>
+    <div class="field"><label>ntfy.sh Topic</label><input id="setNtfy" type="text" /></div>
+    <div class="dialog-actions">
+      <button onclick="document.getElementById('settingsDialog').close()">Cancel</button>
+      <button class="primary" onclick="saveSettings()">Save &amp; Sync</button>
+    </div>
+  </dialog>
+
+  <!-- Add / Edit Monitor Dialog -->
+  <dialog id="monitorDialog">
+    <h2 id="monitorModalTitle">Add Monitor</h2>
+    <input id="editIndex" type="hidden" />
+    <div class="field"><label>Name</label><input id="monName" type="text" /></div>
+    <div class="field"><label>Website URL</label><input id="monUrl" type="text" placeholder="https://..." /></div>
+    <div class="field"><label>Optional Keyword Filter</label><input id="monKeyword" type="text" /></div>
+    <div class="field"><label>Optional CSS Selector</label><input id="monSelector" type="text" /></div>
+    <div class="field"><label>Notes</label><textarea id="monNotes" rows="2"></textarea></div>
+    <div class="field">
+      <label class="toggle"><input id="monRenderJs" type="checkbox" /> Render JavaScript (Playwright)</label>
+    </div>
+    <div class="field">
+      <label class="toggle"><input id="monEnabled" type="checkbox" checked /> Enabled</label>
+    </div>
+    <div class="dialog-actions">
+      <button onclick="document.getElementById('monitorDialog').close()">Cancel</button>
+      <button class="primary" onclick="saveMonitorForm()">Save</button>
+    </div>
+  </dialog>
+
+  <!-- History Dialog -->
+  <dialog id="historyDialog">
+    <h2 id="historyTitle">Change History</h2>
+    <div id="historyList" class="history-list"></div>
+    <div class="dialog-actions">
+      <button id="historyOpenBtn" onclick="">Open Site</button>
+      <button class="primary" onclick="document.getElementById('historyDialog').close()">Close</button>
+    </div>
+  </dialog>
+
+  <!-- Spond Events Dialog -->
+  <dialog id="spondDialog" style="width: min(740px, 95vw);">
+    <h2 id="spondTitle">Spond Upcoming Events</h2>
+    <div id="spondList" class="history-list"></div>
+    <div class="dialog-actions">
+      <button class="primary" onclick="document.getElementById('spondDialog').close()">Close</button>
+    </div>
+  </dialog>
+
+  <script>
+    const STORE_KEY = "monitor_hub_web_cfg";
+    let monitors = [];
+    let monitorsSha = "";
+    let lastRun = { run_at: "", results: {} };
+    let historyData = {};
+    let spondEvents = [];
+
+    function getCfg() {
+      const saved = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
+      return {
+        owner: saved.owner || "tfjackson2000-sudo",
+        repo: saved.repo || "monitor-hub",
+        branch: saved.branch || "main",
+        token: saved.token || "",
+        ntfy: saved.ntfy || "",
+      };
+    }
+
+    function setBanner(msg) {
+      document.getElementById("banner").textContent = msg;
+    }
+
+    function decodeBase64Utf8(b64) {
+      const bin = atob(b64.replace(/\s/g, ""));
+      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+      return new TextDecoder("utf-8").decode(bytes);
+    }
+
+    function encodeBase64Utf8(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = "";
+      bytes.forEach((b) => (bin += String.fromCharCode(b)));
+      return btoa(bin);
+    }
+
+    async function ghRequest(method, path, body) {
+      const cfg = getCfg();
+      if (!cfg.token) throw new Error("Set your GitHub Personal Access Token in Settings first.");
+      const res = await fetch(`https://api.github.com${path}`, {
+        method,
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: `Bearer ${cfg.token}`,
+          "X-GitHub-Api-Version": "2022-11-28",
+          ...(body ? { "Content-Type": "application/json" } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (!res.ok) {
+        const txt = await res.text();
+        throw new Error(`GitHub HTTP ${res.status}: ${txt.slice(0, 200)}`);
+      }
+      return res.status === 204 ? null : res.json();
+    }
+
+    async function syncFromGitHub() {
+      const cfg = getCfg();
+      if (!cfg.token) {
+        openSettings();
+        return;
+      }
+      setBanner("Syncing with GitHub...");
+      try {
+        const file = await ghRequest("GET", `/repos/${cfg.owner}/${cfg.repo}/contents/monitors.json?ref=${cfg.branch}`);
+        monitorsSha = file.sha;
+        monitors = JSON.parse(decodeBase64Utf8(file.content));
+
+        try {
+          const lr = await ghRequest("GET", `/repos/${cfg.owner}/${cfg.repo}/contents/state/last_run.json?ref=${cfg.branch}`);
+          lastRun = JSON.parse(decodeBase64Utf8(lr.content));
+        } catch { lastRun = { run_at: "", results: {} }; }
+
+        try {
+          const h = await ghRequest("GET", `/repos/${cfg.owner}/${cfg.repo}/contents/state/history.json?ref=${cfg.branch}`);
+          historyData = JSON.parse(decodeBase64Utf8(h.content));
+        } catch { historyData = {}; }
+
+        try {
+          const se = await ghRequest("GET", `/repos/${cfg.owner}/${cfg.repo}/contents/state/spond_events.json?ref=${cfg.branch}`);
+          spondEvents = JSON.parse(decodeBase64Utf8(se.content));
+        } catch { spondEvents = []; }
+
+        render();
+        setBanner(`${monitors.length} monitors  |  Last check: ${lastRun.run_at || "Not run yet"}`);
+      } catch (err) {
+        setBanner(`Sync failed: ${err.message}`);
+      }
+    }
+
+    async function saveMonitors(commitMessage) {
+      const cfg = getCfg();
+      setBanner("Saving to GitHub...");
+      try {
+        const content = JSON.stringify(monitors, null, 2) + "\n";
+        const resp = await ghRequest("PUT", `/repos/${cfg.owner}/${cfg.repo}/contents/monitors.json`, {
+          message: commitMessage,
+          content: encodeBase64Utf8(content),
+          branch: cfg.branch,
+          sha: monitorsSha || undefined,
+        });
+        monitorsSha = resp.content.sha;
+        render();
+        setBanner(`Saved to GitHub (${monitors.length} monitors)`);
+      } catch (err) {
+        alert("Save failed: " + err.message);
+        syncFromGitHub();
+      }
+    }
+
+    async function triggerCheckNow() {
+      const cfg = getCfg();
+      setBanner("Triggering GitHub Actions check...");
+      try {
+        await ghRequest("POST", `/repos/${cfg.owner}/${cfg.repo}/actions/workflows/monitor.yml/dispatches`, {
+          ref: cfg.branch,
+        });
+        setBanner("Check triggered! Results arrive in ~1–2 minutes.");
+      } catch (err) {
+        alert("Trigger failed: " + err.message);
+      }
+    }
+
+    async function sendTestAlert() {
+      const cfg = getCfg();
+      if (!cfg.ntfy) return alert("Set your ntfy.sh topic in Settings first.");
+      try {
+        const res = await fetch(`https://ntfy.sh/${encodeURIComponent(cfg.ntfy)}`, {
+          method: "POST",
+          headers: { Title: "Monitor Hub Test Alert (PC)", Tags: "white_check_mark,bell" },
+          body: "Your Monitor Hub PC dashboard alert is working!",
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        setBanner(`Test alert sent to ntfy.sh/${cfg.ntfy}`);
+      } catch (err) {
+        alert("Test alert failed: " + err.message);
+      }
+    }
+
+    function render() {
+      const grid = document.getElementById("grid");
+      const empty = document.getElementById("empty");
+      grid.innerHTML = "";
+      empty.style.display = monitors.length ? "none" : "block";
+
+      monitors.forEach((m, idx) => {
+        const r = (lastRun.results || {})[m.id] || {};
+        const hist = historyData[m.id] || [];
+        let statusClass = "paused";
+        let statusText = "Waiting for first check";
+
+        if (!m.enabled) {
+          statusClass = "paused";
+          statusText = "Paused";
+        } else if (r.status === "changed") {
+          statusClass = "changed";
+          statusText = `Changed:\n${r.message || ""}`;
+        } else if (r.status === "error") {
+          statusClass = "error";
+          statusText = `Error: ${r.message || ""}`;
+        } else if (r.status === "ok" || r.status === "baseline") {
+          statusClass = "ok";
+          statusText = `${r.message || "OK"}${r.checked_at ? ` (${r.checked_at})` : ""}`;
+        }
+
+        const metaParts = [];
+        if (m.render_js) metaParts.push("[JS]");
+        if (m.keyword) metaParts.push(`Keyword: ${m.keyword}`);
+        if (m.selector) metaParts.push(`CSS: ${m.selector}`);
+        if (m.notes) metaParts.push(m.notes);
+
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="card-head">
+            <h3 class="card-title"></h3>
+            <label class="toggle">
+              <input type="checkbox" ${m.enabled ? "checked" : ""} />
+              <span>${m.enabled ? "On" : "Paused"}</span>
+            </label>
+          </div>
+          <a class="card-url" target="_blank" rel="noopener"></a>
+          <div class="status ${statusClass}"></div>
+          <div class="meta"></div>
+          <div class="card-actions">
+            <button class="btn-history">History${hist.length ? ` (${hist.length})` : ""}</button>
+            <button class="btn-edit">Edit</button>
+            <button class="danger btn-delete">Delete</button>
+          </div>
+        `;
+        card.querySelector(".card-title").textContent = m.name;
+        const link = card.querySelector(".card-url");
+        link.href = m.url;
+        link.textContent = m.url;
+        card.querySelector(".status").textContent = statusText;
+        card.querySelector(".meta").textContent = metaParts.join("  •  ");
+
+        card.querySelector("input[type='checkbox']").addEventListener("change", (e) => {
+          m.enabled = e.target.checked;
+          saveMonitors(`${m.enabled ? "Enable" : "Pause"} monitor: ${m.name}`);
+        });
+        card.querySelector(".btn-history").addEventListener("click", () => openHistory(m));
+        card.querySelector(".btn-edit").addEventListener("click", () => openMonitorModal(idx));
+        card.querySelector(".btn-delete").addEventListener("click", () => {
+          if (confirm(`Delete "${m.name}"?`)) {
+            monitors.splice(idx, 1);
+            saveMonitors(`Delete monitor: ${m.name}`);
+          }
+        });
+        grid.appendChild(card);
+      });
+    }
+
+    function openHistory(m) {
+      const hist = historyData[m.id] || [];
+      document.getElementById("historyTitle").textContent = `${m.name} — History (${hist.length})`;
+      const list = document.getElementById("historyList");
+      list.innerHTML = "";
+      if (!hist.length) {
+        list.innerHTML = `<div class="empty">No change history recorded yet.</div>`;
+      } else {
+        hist.forEach((entry) => {
+          const item = document.createElement("div");
+          item.className = "history-item";
+          const t = document.createElement("div");
+          t.className = "history-time";
+          t.textContent = (entry.timestamp || "").replace("T", "  ").replace("Z", " UTC");
+          const b = document.createElement("div");
+          b.className = "history-body";
+          b.textContent = entry.summary || "";
+          item.append(t, b);
+          list.appendChild(item);
+        });
+      }
+      document.getElementById("historyOpenBtn").onclick = () => window.open(m.url, "_blank");
+      document.getElementById("historyDialog").showModal();
+    }
+
+    function openSpondEvents() {
+      document.getElementById("spondTitle").textContent = `Spond Upcoming Events (${spondEvents.length})`;
+      const list = document.getElementById("spondList");
+      list.innerHTML = "";
+      if (!spondEvents.length) {
+        list.innerHTML = `<div class="empty">No Spond event lists saved yet. Click <strong>Run Check Now</strong> and refresh after ~1 minute.</div>`;
+      } else {
+        spondEvents.forEach((ev) => {
+          const acc = ev.accepted || [];
+          const dec = ev.declined || [];
+          const und = ev.unanswered || [];
+          const details = document.createElement("details");
+          details.className = "spond-card";
+
+          const dateStr = (ev.start || "").replace("T", " ").replace("Z", " UTC");
+          const mkList = (arr) => arr.length ? arr.map((n) => `<li>${escapeHtml(n)}</li>`).join("") : `<li style="color:#64748b">None</li>`;
+
+          details.innerHTML = `
+            <summary>
+              <div class="spond-title">${escapeHtml(ev.heading || "Spond Event")}</div>
+              <div class="spond-date">${escapeHtml(dateStr)}</div>
+              <div class="pills">
+                <span class="pill acc">Accepted: ${acc.length}</span>
+                <span class="pill dec">Declined: ${dec.length}</span>
+                <span class="pill und">Undecided: ${und.length}</span>
+              </div>
+            </summary>
+            <div class="rsvp-columns">
+              <div class="rsvp-col"><h4 style="color:var(--ok)">Accepted (${acc.length})</h4><ul>${mkList(acc)}</ul></div>
+              <div class="rsvp-col"><h4 style="color:var(--error)">Declined (${dec.length})</h4><ul>${mkList(dec)}</ul></div>
+              <div class="rsvp-col"><h4 style="color:var(--muted)">Undecided (${und.length})</h4><ul>${mkList(und)}</ul></div>
+            </div>
+            <div style="margin-top:10px;text-align:right;">
+              <button class="btn-copy-rsvp">Copy List</button>
+            </div>
+          `;
+          details.querySelector(".btn-copy-rsvp").addEventListener("click", () => {
+            const text = `${ev.heading} (${dateStr})\n\nAccepted (${acc.length}):\n${acc.join(", ") || "None"}\n\nDeclined (${dec.length}):\n${dec.join(", ") || "None"}\n\nUndecided (${und.length}):\n${und.join(", ") || "None"}`;
+            navigator.clipboard.writeText(text).then(() => setBanner(`Copied RSVP list for ${ev.heading}`));
+          });
+          list.appendChild(details);
+        });
+      }
+      document.getElementById("spondDialog").showModal();
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function openSettings() {
+      const cfg = getCfg();
+      document.getElementById("setOwner").value = cfg.owner;
+      document.getElementById("setRepo").value = cfg.repo;
+      document.getElementById("setBranch").value = cfg.branch;
+      document.getElementById("setToken").value = cfg.token;
+      document.getElementById("setNtfy").value = cfg.ntfy;
+      document.getElementById("settingsDialog").showModal();
+    }
+
+    function saveSettings() {
+      const cfg = {
+        owner: document.getElementById("setOwner").value.trim(),
+        repo: document.getElementById("setRepo").value.trim(),
+        branch: document.getElementById("setBranch").value.trim() || "main",
+        token: document.getElementById("setToken").value.trim(),
+        ntfy: document.getElementById("setNtfy").value.trim(),
+      };
+      localStorage.setItem(STORE_KEY, JSON.stringify(cfg));
+      document.getElementById("settingsDialog").close();
+      syncFromGitHub();
+    }
+
+    function openMonitorModal(idx = null) {
+      const isEdit = idx !== null;
+      document.getElementById("monitorModalTitle").textContent = isEdit ? "Edit Monitor" : "Add Monitor";
+      document.getElementById("editIndex").value = isEdit ? String(idx) : "";
+      const m = isEdit ? monitors[idx] : { name: "", url: "", keyword: "", selector: "", notes: "", render_js: false, enabled: true };
+      document.getElementById("monName").value = m.name || "";
+      document.getElementById("monUrl").value = m.url || "";
+      document.getElementById("monKeyword").value = m.keyword || "";
+      document.getElementById("monSelector").value = m.selector || "";
+      document.getElementById("monNotes").value = m.notes || "";
+      document.getElementById("monRenderJs").checked = !!m.render_js;
+      document.getElementById("monEnabled").checked = m.enabled !== false;
+      document.getElementById("monitorDialog").showModal();
+    }
+
+    function saveMonitorForm() {
+      const idxStr = document.getElementById("editIndex").value;
+      const name = document.getElementById("monName").value.trim();
+      let url = document.getElementById("monUrl").value.trim();
+      if (!name || !url) return alert("Name and URL are required.");
+      if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+
+      const updated = {
+        id: idxStr !== "" ? monitors[Number(idxStr)].id : name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "site-" + Date.now(),
+        name,
+        url,
+        selector: document.getElementById("monSelector").value.trim(),
+        keyword: document.getElementById("monKeyword").value.trim(),
+        render_js: document.getElementById("monRenderJs").checked,
+        enabled: document.getElementById("monEnabled").checked,
+        notes: document.getElementById("monNotes").value.trim(),
+      };
+
+      if (idxStr !== "") {
+        monitors[Number(idxStr)] = updated;
+        document.getElementById("monitorDialog").close();
+        saveMonitors(`Update monitor: ${name}`);
+      } else {
+        monitors.push(updated);
+        document.getElementById("monitorDialog").close();
+        saveMonitors(`Add monitor: ${name}`);
+      }
+    }
+
+    if (getCfg().token) {
+      syncFromGitHub();
+    }
+  </script>
+</body>
+</html>
