@@ -368,6 +368,20 @@
       };
     }
 
+    function formatUkDate(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return iso;
+      return d.toLocaleString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      });
+    }
+
     function setBanner(msg) {
       document.getElementById("banner").textContent = msg;
     }
@@ -433,7 +447,7 @@
         } catch { spondEvents = []; }
 
         render();
-        setBanner(`${monitors.length} monitors  |  Last check: ${lastRun.run_at || "Not run yet"}`);
+        setBanner(`${monitors.length} monitors  |  Last check: ${lastRun.run_at ? formatUkDate(lastRun.run_at) : "Not run yet"}`);
       } catch (err) {
         setBanner(`Sync failed: ${err.message}`);
       }
@@ -549,7 +563,7 @@
           statusText = `Error: ${r.message || ""}`;
         } else if (r.status === "ok" || r.status === "baseline") {
           statusClass = "ok";
-          statusText = `${r.message || "OK"}${r.checked_at ? ` (${r.checked_at})` : ""}`;
+          statusText = `${r.message || "OK"}${r.checked_at ? ` (${formatUkDate(r.checked_at)})` : ""}`;
         }
 
         const metaParts = [];
@@ -629,7 +643,7 @@
           item.className = "history-item";
           const t = document.createElement("div");
           t.className = "history-time";
-          t.textContent = (entry.timestamp || "").replace("T", "  ").replace("Z", " UTC");
+          t.textContent = formatUkDate(entry.timestamp || "");
           const b = document.createElement("div");
           b.className = "history-body";
           b.textContent = entry.summary || "";
@@ -656,8 +670,8 @@
           const details = document.createElement("details");
           details.className = "spond-card";
 
-          const dateStr = (ev.start || "").replace("T", " ").replace("Z", " UTC");
-          const updStr = ev.last_updated ? `Last RSVP update: ${ev.last_updated.replace("T", " ").replace("Z", " UTC")}` : "";
+          const dateStr = formatUkDate(ev.start || "");
+          const updStr = ev.last_updated ? `Last RSVP update: ${formatUkDate(ev.last_updated)}` : "";
           const eventUrl = ev.id ? `https://spond.com/client/sponds/${ev.id}` : "https://spond.com/client/sponds";
           const mkList = (arr) => arr.length ? arr.map((n) => `<li>${escapeHtml(n)}</li>`).join("") : `<li style="color:#64748b">None</li>`;
 
